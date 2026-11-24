@@ -34,7 +34,7 @@ describe("web runtime relay telemetry policy", () => {
       exports: false,
     },
     {
-      surface: "browser before its server has answered",
+      surface: "ordinary browser defaults off",
       desktopBridge: undefined,
       exports: false,
     },
@@ -42,6 +42,19 @@ describe("web runtime relay telemetry policy", () => {
       surface: "browser whose server opted out",
       desktopBridge: undefined,
       server: false,
+      exports: false,
+    },
+    {
+      surface: "browser whose server allows it",
+      desktopBridge: undefined,
+      server: true,
+      exports: true,
+    },
+    {
+      // The hosted app is served by no T3 server, so nothing can answer for it.
+      surface: "hosted app defaults off",
+      desktopBridge: undefined,
+      location: new URL("https://app.example.test/"),
       exports: false,
     },
   ])("applies $surface before the first relay span", async (surface) => {
