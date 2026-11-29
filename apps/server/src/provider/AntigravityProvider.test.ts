@@ -501,6 +501,31 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  it.effect(
+    "reports where to check Google account quotas after restart and hides it on sign-out",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness();
+        yield* harness.initialize;
+        const unchecked = yield* harness.provider.snapshot.getSnapshot;
+        yield* harness.provider.onSessionStarted(started);
+        const signedIn = yield* harness.provider.snapshot.getSnapshot;
+        // A cache written before the quota guidance existed still carries the account across restart.
+        const { usageLimits: _usageLimits, ...cachedAccount } = signedIn;
+        const restarted = mergeProviderSnapshot(cachedAccount, unchecked);
+        for (const snapshot of [signedIn, restarted]) {
+          expect(snapshot.auth.status).toBe("authenticated");
+          expect(snapshot.usageLimits).toMatchObject({
+            windows: [],
+            unavailable: { reason: "unsupported" },
+            externalUsage: { url: "https://antigravity.google/docs/cli/commands/usage" },
+          });
+        }
+        yield* harness.provider.onSignedOut;
+        expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+      }),
+  );
+
   it.effect("keeps a workspace's native commands when the catalog reports its own", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();
