@@ -9,6 +9,7 @@ import {
   type ServerProviderModel,
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
+import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -243,6 +244,25 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     ? `Antigravity is installed. Connect with ${options.auth.label} to load models.`
     : AUTH_UNCHECKED_MESSAGE;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
+  const usageLimits =
+    settings.enabled && (options.auth?.type ?? "oauth-personal") === "oauth-personal"
+      ? {
+          ...makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "unsupported",
+            message:
+              "Google does not share live quotas with T3 Code. Run /usage in the Antigravity CLI while signed in to the same Google account.",
+          }),
+          externalUsage: {
+            label: "Antigravity usage",
+            url: "https://antigravity.google/docs/cli/commands/usage",
+          },
+        }
+      : undefined;
+  const stampIdentity = (draft: ServerProviderDraft) =>
+    options.stampIdentity(
+      usageLimits && draft.auth.status !== "unauthenticated" ? { ...draft, usageLimits } : draft,
+    );
   const initialDraft = {
     ...buildServerProvider({
       presentation: {
@@ -306,7 +326,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     }
   });
   const getSnapshot = SubscriptionRef.get(metadata).pipe(
-    Effect.flatMap((state) => options.stampIdentity(state.draft)),
+    Effect.flatMap((state) => stampIdentity(state.draft)),
   );
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
@@ -386,7 +406,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const stored = deferFailure && state.draft.status === "ready" ? state : checked;
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
-    return yield* options.stampIdentity(next.draft);
+    return yield* stampIdentity(next.draft);
   });
 
   const maintenanceCapabilities =
@@ -405,7 +425,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     enrichSnapshot: ({ publishSnapshot }) =>
       SubscriptionRef.changes(metadata).pipe(
         Stream.runForEach((state) =>
-          options.stampIdentity(state.draft).pipe(Effect.flatMap(publishSnapshot)),
+          stampIdentity(state.draft).pipe(Effect.flatMap(publishSnapshot)),
         ),
       ),
   });
